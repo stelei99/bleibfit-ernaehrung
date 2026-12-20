@@ -1,6 +1,6 @@
 {
-  "name": "Bleibfit Ernährung",
-  "short_name": "Bleibfit",
+  "name": "Bleibfit Nutri",
+  "short_name": "Nutri",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
