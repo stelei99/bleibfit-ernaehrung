@@ -98,5 +98,43 @@ assert.equal(csv.run('totals([db.plans[2]]).kcal'),planBefore);
 assert.equal(csv.run('totals(db.logs).kcal'),370);
 assert.equal(csv.run('db.foods[0].kcal'),100);
 console.log('PASS CSV update preserves plan and log values, creates a separate food for same-name recipe');
+
+// Daily diary/planning scenario: entirely synthetic data; no real user data is accessed.
+const dailySource={
+ foods:[{id:'oats',name:'Haferflocken',kcal:370,protein:13,carbs:60,fat:7},{id:'milk',name:'Milch',kcal:50,protein:3.4,carbs:5,fat:1.5},{id:'apple',name:'Apfel',kcal:52,protein:0.3,carbs:12,fat:0.2,favorite:true},{id:'rice',name:'Reis gekocht',kcal:130,protein:2.5,carbs:28,fat:0.3},{id:'chicken',name:'Hähnchenbrust',kcal:165,protein:31,carbs:0,fat:3.6},{id:'bread',name:'Brot',kcal:240,protein:8,carbs:46,fat:2},{id:'cheese',name:'Käse',kcal:300,protein:23,carbs:1,fat:23}],
+ recipes:[{id:'breakfast',name:'Haferbrei',servings:1,items:[{foodId:'oats',grams:60},{foodId:'milk',grams:200}]},{id:'lunch',name:'Reis mit Hähnchen',servings:2,items:[{foodId:'rice',grams:400},{foodId:'chicken',grams:300}]}],
+ logs:[],plans:[],goals:{kcal:2200,protein:160},foodCategoryVersion:2
+};
+const daily=boot(JSON.stringify(dailySource)),dr=daily.run;
+dr('$("day").value="2026-12-20";$("planDay").value="2026-12-20";$("meal").value="Frühstück";refreshQuickFoods()');assert.equal(daily.elem('addLog').disabled,true);
+dr('setQuickMode("recipe");$("quickLogSearch").value="Hafer";$("quickLogSearch").oninput();quickPicked="breakfast";refreshQuickFoods();$("grams").value="1.5";$("addLog").onclick()');
+assert.equal(dr('db.logs.length'),1);assert.equal(dr('db.logs[0].meal'),'Frühstück');assert.equal(dr('entryAmount(db.logs[0])'),1.5);assert.equal(dr('Math.round(totals(db.logs).kcal)'),483);assert.equal(daily.elem('addLog').disabled,true);assert.match(daily.elem('logs').innerHTML,/1,5 Portionen/);
+dr('setQuickMode("food");$("meal").value="Snack 1";$("quickFavorites").onclick();quickPicked="apple";refreshQuickFoods();$("grams").value="150";$("addLog").onclick()');assert.equal(dr('db.logs.length'),2);assert.equal(dr('db.logs[1].grams'),150);
+dr('setPlanMode("recipe");$("planMeal").value="Mittagessen";planPicked="lunch";$("planGrams").value="1";$("addPlan").onclick()');
+assert.equal(dr('db.plans.length'),1);assert.equal(dr('db.plans[0].portionWeight'),350);assert.equal(dr('Math.round(totals(db.plans).kcal)'),508);
+dr('$("applyPlanDay").onclick();$("applyPlanDay").onclick()');assert.equal(dr('db.logs.length'),3);assert.equal(dr('db.logs[2].portionWeight'),350);assert.equal(dr('db.logs[2].recipeItems.length'),2);
+const editHandler=daily.listeners.find(([type,fn])=>type==='change'&&String(fn).includes('el.dataset.logGrams'))[1];
+editHandler({target:{dataset:{logGrams:dr('db.logs[2].id')},value:'1.25'}});
+assert.equal(dr('db.logs[2].grams'),437.5);assert.equal(dr('entryAmount(db.logs[2])'),1.25);
+dr('setQuickMode("food");$("meal").value="Snack 2";$("quickLogSearch").value="Brot";$("quickLogSearch").oninput();quickPicked="bread";refreshQuickFoods();$("grams").value="50";$("addLog").onclick()');
+dr('openRecipeUse("breakfast");$("recipeUseDate").value="2026-12-20";$("recipeUseMeal").value="Abendessen";$("recipeUsePortions").value="0.5";refreshRecipeUse();$("recipeUseForm").onsubmit({preventDefault(){}})');
+assert.equal(dr('db.logs.length'),5);assert.equal(dr('entryAmount(db.logs[4])'),0.5);assert.equal(dr('new Set(db.logs.map(l=>l.meal)).size'),5);
+assert.equal(dr('Math.round(totals(db.logs).kcal)'),1476);
+const beforeCopy=dr('db.plans.length');
+dr('$("planCopyTarget").value="2026-12-21";$("planCopyMeal").value="Mittagessen";copyPlanPositions();copyPlanPositions()');assert.equal(dr('db.plans.length'),beforeCopy+1);assert.equal(dr('db.plans[1].date'),'2026-12-21');assert.equal(dr('db.plans[1].recipeItems.length'),2);assert.equal(dr('db.logs.length'),5);
+dr('openRecipeUse("breakfast");$("recipeUseTarget").value="plans";$("recipeUseDate").value="2026-12-21";$("recipeUseMeal").value="Frühstück";$("recipeUsePortions").value="1";$("recipeUseForm").onsubmit({preventDefault(){}})');
+assert.equal(dr('db.plans.length'),3);assert.equal(dr('db.plans[2].meal'),'Frühstück');assert.equal(dr('db.plans[2].date'),'2026-12-21');
+dr('$("planDay").value="2026-12-21";$("planCopyTarget").value="2026-12-22";$("planCopyMeal").value="";copyPlanPositions();copyPlanPositions()');
+assert.equal(dr('db.plans.filter(p=>p.date==="2026-12-22").length'),2);
+console.log('PASS daily 5-meal capture, date/meal/portion dialog, recipe portion editing, single-meal and full-plan copy with duplicate prevention');
+const reload=boot(daily.store.get(KEY));const drr=reload.run;assert.equal(drr('db.logs.length'),5);assert.equal(drr('Math.round(totals(db.logs).kcal)'),1476);assert.equal(drr('entryAmount(db.logs[2])'),1.25);assert.equal(drr('db.plans.length'),5);
+console.log('PASS daily data persisted across reload');
+const matching=boot(JSON.stringify(dailySource)), mr=matching.run;
+mr('$("day").value="2026-12-20";$("planDay").value="2026-12-20";$("planMeal").value="Frühstück";setPlanMode("recipe");planPicked="breakfast";$("planGrams").value=1;$("addPlan").onclick();setQuickMode("recipe");$("meal").value="Frühstück";quickPicked="breakfast";refreshQuickFoods();$("grams").value=1;$("addLog").onclick();$("applyPlanDay").onclick()');
+assert.equal(mr('db.logs.length'),1);assert.equal(mr('db.logs[0].planId'),mr('db.plans[0].id'));
+console.log('PASS directly recorded recipe recognized as already planned');
+matching.run('$("backupLater").onclick()');assert.ok(matching.store.get('bleibfit-nutri-backup-postponed'));matching.run('$("export").onclick()');assert.ok(matching.store.get('bleibfit-nutri-last-json-export'));assert.match(matching.elem('lastExportStatus').textContent,/Letzter JSON-Export gestartet/);
+console.log('PASS backup reminder and local export timestamp');
 console.log('All tests passed.');
+
 })().catch(err=>{console.error(err);process.exit(1)});
