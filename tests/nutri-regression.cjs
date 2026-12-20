@@ -135,6 +135,26 @@ assert.equal(mr('db.logs.length'),1);assert.equal(mr('db.logs[0].planId'),mr('db
 console.log('PASS directly recorded recipe recognized as already planned');
 matching.run('$("backupLater").onclick()');assert.ok(matching.store.get('bleibfit-nutri-backup-postponed'));matching.run('$("export").onclick()');assert.ok(matching.store.get('bleibfit-nutri-last-json-export'));assert.match(matching.elem('lastExportStatus').textContent,/Letzter JSON-Export gestartet/);
 console.log('PASS backup reminder and local export timestamp');
+
+const large={...dailySource,recipes:[],foods:Array.from({length:75},(_,i)=>({id:'food-'+i,name:'Test Lebensmittel '+String(i+1).padStart(2,'0'),kcal:100,protein:5,carbs:20,fat:0,category:'Sonstiges'}))};
+const selection=boot(JSON.stringify(large)),sr=selection.run;
+assert.equal(sr('ingredientMatches.length'),75);
+assert.equal((selection.elem('ingredientResults').innerHTML.match(/data-pick-ingredient=/g)||[]).length,30);
+const more=selection.listeners.find(([type,fn])=>type==='click'&&String(fn).includes("closest('#ingredientMore')"))[1];
+selection.elem('ingredientResults').scrollTop=160;
+more({target:{closest:()=>({})}});
+assert.equal((selection.elem('ingredientResults').innerHTML.match(/data-pick-ingredient=/g)||[]).length,60);
+assert.equal(selection.elem('ingredientResults').scrollTop,160);
+more({target:{closest:()=>({})}});
+assert.equal((selection.elem('ingredientResults').innerHTML.match(/data-pick-ingredient=/g)||[]).length,75);
+assert.doesNotMatch(selection.elem('ingredientResults').innerHTML,/ingredientMore/);
+sr('$("ingredientSearch").value="Test Lebensmittel 75";filterIngredients()');
+assert.equal((selection.elem('ingredientResults').innerHTML.match(/data-pick-ingredient=/g)||[]).length,1);
+sr('$("ingredient").value="food-74";$("ingredientGrams").value=50;$("addIngredient").onclick()');
+assert.equal(sr('draft[0].foodId'),'food-74');assert.equal(sr('draft[0].grams'),50);
+sr('resetRecipeEditor()');assert.equal(selection.elem('draftNutrition').textContent,'');
+console.log('PASS expanded ingredient list: progressive browsing, searching, selection and compact empty state');
 console.log('All tests passed.');
+
 
 })().catch(err=>{console.error(err);process.exit(1)});
