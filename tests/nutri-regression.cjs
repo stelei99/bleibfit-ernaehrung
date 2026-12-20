@@ -154,6 +154,31 @@ sr('$("ingredient").value="food-74";$("ingredientGrams").value=50;$("addIngredie
 assert.equal(sr('draft[0].foodId'),'food-74');assert.equal(sr('draft[0].grams'),50);
 sr('resetRecipeEditor()');assert.equal(selection.elem('draftNutrition').textContent,'');
 console.log('PASS expanded ingredient list: progressive browsing, searching, selection and compact empty state');
+const fiberApp=boot(JSON.stringify(old)),fr=fiberApp.run;
+assert.equal(fr('db.foods[0].fiber'),undefined);
+assert.equal(fr('foodPlausibility({kcal:534,protein:18.3,carbs:1.6,fat:42.2,fiber:27.3})'),'ok');
+assert.equal(fr('foodPlausibility({kcal:534,protein:18.3,carbs:1.6,fat:42.2})'),'ok');
+assert.equal(fr('foodPlausibility({kcal:534,protein:18.3,carbs:1.6,fat:42.2,fiber:0})'),'warning');
+assert.equal(fr('foodPlausibility({kcal:900,protein:18.3,carbs:1.6,fat:42.2})'),'warning');
+assert.equal(fr('foodPlausibility({kcal:534,protein:18.3,carbs:1.6,fat:42.2,fiber:50})'),'invalid');
+assert.equal(fr('foodPlausibility({kcal:534,protein:18.3,carbs:1.6,fat:42.2,fiber:-1})'),'invalid');
+assert.equal(fr('withFoodEnergy({kcal:"",protein:18.3,carbs:1.6,fat:42.2,fiber:27.3}).kcal'),514);
+assert.equal(fr('withFoodEnergy({kcal:534,protein:18.3,carbs:1.6,fat:42.2,fiber:27.3}).kcal'),534);
+assert.equal(fr('withFoodEnergy({kcal:"",protein:18.3,carbs:1.6,fat:42.2,fiber:""}).kcal'),'');
+assert.equal(fr('parseProduct({product_name:"Leinsamen",nutriments:{"energy-kcal_100g":534,proteins_100g:18.3,carbohydrates_100g:1.6,fat_100g:42.2,fiber_100g:27.3}}).fiber'),27.3);
+assert.equal(fr('parseProduct({product_name:"Leinsamen",nutriments:{proteins_100g:18.3,carbohydrates_100g:1.6,fat_100g:42.2,fiber_100g:27.3}}).kcal'),514);
+assert.equal(fr('parseProduct({product_name:"Test",nutriments:{"energy-kcal_100g":100,proteins_100g:5,carbohydrates_100g:20,fat_100g:0}}).fiber'),undefined);
+await fr('$("foodImportFile").onchange')({target:{files:[{name:'fiber.csv',text:async()=> 'Lebensmittel;kcal;Protein;Kohlenhydrate;Fett;Ballaststoffe\nLeinsamen;534;18,3;1,6;42,2;27,3\nFaser-Test;;0;0;0;10'}]}});
+fr('$("foodImportConfirm").onclick()');
+assert.equal(fr('db.foods.find(f=>f.name==="Leinsamen").fiber'),27.3);
+assert.equal(fr('db.foods.find(f=>f.name==="Leinsamen").kcal'),534);
+assert.equal(fr('db.foods.find(f=>f.name==="Faser-Test").kcal'),20);
+await fr('$("foodImportFile").onchange')({target:{files:[{name:'old.csv',text:async()=> 'Lebensmittel;kcal;Protein;Kohlenhydrate;Fett\nLeinsamen;534;18,3;1,6;42,2'}]}});
+fr('$("foodImportConfirm").onclick()');
+assert.equal(fr('db.foods.find(f=>f.name==="Leinsamen").fiber'),27.3);
+assert.equal(boot(fiberApp.store.get(KEY)).run('db.foods.find(f=>f.name==="Leinsamen").fiber'),27.3);
+assert.equal(fr('db.logs[0].nutrition.kcal'),370);
+console.log('PASS optional fiber, supplied/calculated energy, plausible unknown fiber, OFF and CSV import, legacy preservation and reload');
 console.log('All tests passed.');
 
 
